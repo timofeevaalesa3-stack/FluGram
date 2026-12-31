@@ -353,8 +353,9 @@ private fun FluGramApp() {
 }
 @Composable private fun ProfileScreen(ru: Boolean, username: String, verified: Boolean, balance: Long, owned: List<String>, tab: String, onTab: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
     val art = mapOf(
-        "heart_3d" to "💗","blue_gift" to "🎁","roses" to "💐","teddy_heart" to "🧸","cake" to "🎂",
-        "champagne" to "🥂","cool_smile" to "😎","diamond" to "💎","yacht" to "🛥️","crown" to "👑",
+        "market_01" to "👠","market_02" to "🕊️","market_03" to "💍","market_04" to "🍼","market_05" to "🚬",
+        "market_06" to "⌚","market_07" to "🪖","market_08" to "🚙","market_09" to "🧸","market_10" to "💎",
+        "market_11" to "🐾","market_12" to "💋","market_13" to "🐸","market_14" to "🐴","market_15" to "💍",
         "nft_candle" to "🕯️","nft_monster" to "👾","nft_potion" to "🧪","nft_jester" to "🤹",
         "nft_mask" to "🎭","nft_helmet" to "🪖","nft_stylus" to "🖋️","nft_crystals" to "💠","nft_backpack" to "🎒"
     )
