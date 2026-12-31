@@ -59,6 +59,7 @@ private fun FluGramApp() {
     var showRecipients by remember { mutableStateOf(false) }
     var recipientUsername by remember { mutableStateOf("") }
     var balance by remember { mutableLongStateOf(0L) }
+    var verified by remember { mutableStateOf(false) }
     var giftMessage by remember { mutableStateOf("") }
     var activeConversationId by remember { mutableStateOf("") }
     var activeChatName by remember { mutableStateOf("") }
@@ -89,6 +90,7 @@ private fun FluGramApp() {
                 val profile = api.getProfile(currentToken, currentUserId)
                 if (profile != null) {
                     balance = profile.optLong("stars", 0L)
+                    verified = profile.optBoolean("is_verified", false)
                     val savedGifts = api.getOwnedGiftIds(currentToken, currentUserId)
                     owned.clear()
                     owned.addAll(savedGifts)
@@ -136,7 +138,7 @@ private fun FluGramApp() {
             "gifts" -> GiftsScreen(ru, balance, onBack = { page = "home" }, onGift = { selectedGift = it })
             "search" -> UserSearchScreen(ru, token, api, onBack = { page = "home" }, onOpen = { name, id -> activeChatName = name; activeConversationId = id; page = "chat" })
             "chat" -> ChatScreen(ru, token, userId, activeConversationId, activeChatName, api, onBack = { page = "search" })
-            "profile" -> ProfileScreen(ru, username, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
+            "profile" -> ProfileScreen(ru, username, verified, balance, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
             else -> HomeScreen(ru, { page = it }, { page = "welcome" })
         }
         selectedGift?.let { gift ->
@@ -346,7 +348,7 @@ private fun FluGramApp() {
         }
     }
 }
-@Composable private fun ProfileScreen(ru: Boolean, username: String, owned: List<String>, tab: String, onTab: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
+@Composable private fun ProfileScreen(ru: Boolean, username: String, verified: Boolean, balance: Long, owned: List<String>, tab: String, onTab: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
     val art = mapOf(
         "heart_3d" to "💗","blue_gift" to "🎁","roses" to "💐","teddy_heart" to "🧸","cake" to "🎂",
         "champagne" to "🥂","cool_smile" to "😎","diamond" to "💎","yacht" to "🛥️","crown" to "👑",
@@ -360,6 +362,7 @@ private fun FluGramApp() {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(username.ifBlank { "User" }, color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (verified) { Spacer(Modifier.width(5.dp)); Text("✓", color = Accent, fontWeight = FontWeight.Bold) }
                     if (owned.any { it.startsWith("nft_") }) { Spacer(Modifier.width(6.dp)); Text("NFT", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
                 }
                 Text(if (ru) "Профиль FluGram" else "FluGram profile", color = TextMuted)
@@ -370,6 +373,8 @@ private fun FluGramApp() {
             Text("@${username.ifBlank { "user" }}", color = TextMain, fontWeight = FontWeight.Bold)
             Text(if (ru) "Имя пользователя" else "Username", color = TextMuted)
             Spacer(Modifier.height(12.dp))
+            Text(if (ru) "Баланс: ⭐ $balance" else "Balance: ⭐ $balance", color = Gold, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             Text(if (ru) "Подарки и коллекционные NFT" else "Gifts and collectible NFTs", color = TextMain, fontWeight = FontWeight.Bold)
             Text(if (ru) "Всего: ${owned.size}" else "Total: ${owned.size}", color = TextMuted)
         }
