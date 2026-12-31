@@ -400,13 +400,16 @@ private fun FluGramApp() {
     var results by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
     var message by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    var groupTitle by remember { mutableStateOf("") }
+    var groupMembers by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Navy)) {
-        TopBar(if (ru) "Поиск пользователей" else "Find people", onBack)
+        TopBar(if (ru) "Поиск и группы" else "Search and groups", onBack)
         OutlinedTextField(value = query, onValueChange = { query = it.removePrefix("@").take(32) }, label = { Text("@username") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
         Button(onClick = {
             val t = token
-            if (t == null || query.length < 1) { message = if (ru) "Введите юзернейм" else "Enter a username"; return@Button }
+            if (t == null || query.isBlank()) { message = if (ru) "Введите юзернейм" else "Enter a username"; return@Button }
             scope.launch {
                 loading = true
                 val rows = api.searchUsers(t, query)
@@ -419,6 +422,9 @@ private fun FluGramApp() {
             }
         }, enabled = !loading, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(if (loading) "…" else if (ru) "Найти" else "Search")
+        }
+        OutlinedButton(onClick = { showCreateGroup = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(if (ru) "＋ Создать группу бесплатно" else "＋ Create a free group")
         }
         if (message.isNotBlank()) Text(message, color = TextMuted, modifier = Modifier.padding(16.dp))
         LazyColumn {
@@ -441,6 +447,24 @@ private fun FluGramApp() {
             }
         }
     }
+    if (showCreateGroup) AlertDialog(onDismissRequest = { showCreateGroup = false }, containerColor = Panel,
+        title = { Text(if (ru) "Новая группа" else "New group", color = TextMain) },
+        text = { Column {
+            OutlinedTextField(value = groupTitle, onValueChange = { groupTitle = it.take(80) }, label = { Text(if (ru) "Название группы" else "Group name") }, singleLine = true)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = groupMembers, onValueChange = { groupMembers = it.take(500) }, label = { Text(if (ru) "Участники через запятую" else "Members separated by commas") })
+            Text(if (ru) "Можно оставить пустым и добавить участников позже." else "You can leave this empty and add members later.", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+        } },
+        confirmButton = { TextButton(enabled = groupTitle.isNotBlank(), onClick = {
+            val t = token
+            if (t != null) scope.launch {
+                val members = groupMembers.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                val id = api.createGroup(t, groupTitle, members)
+                message = if (id != null) { if (ru) "Группа создана." else "Group created." } else { if (ru) "Не удалось создать группу. Проверь юзернеймы участников." else "Could not create group. Check member usernames." }
+                showCreateGroup = false
+            }
+        }) { Text(if (ru) "Создать" else "Create") } },
+        dismissButton = { TextButton(onClick = { showCreateGroup = false }) { Text(if (ru) "Отмена" else "Cancel") } })
 }
 
 @Composable private fun ChatScreen(
