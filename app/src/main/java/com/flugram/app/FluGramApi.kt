@@ -6,8 +6,17 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+
+data class PhoneAuthResult(
+    val accessToken: String?,
+    val userId: String?,
+    val username: String?,
+    val phoneVisible: Boolean,
+    val message: String
+)
 
 class FluGramApi {
     private val client = OkHttpClient()
@@ -15,85 +24,170 @@ class FluGramApi {
     private val key = BuildConfig.SUPABASE_ANON_KEY
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun signIn(email: String, password: String): Pair<String?, String> =
-        auth("token?grant_type=password", email, password)
+    suspend fun sendPhoneOtp(
+        phone: String,
+        username: String?,
+        createUser: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        if (key.isBlank()) return@withContext "Не задан публичный ключ Supabase."
+        if (!phone.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+            return@withContext "Введите номер в международном формате, например +4915112345678."
+        }
+        if (createUser && (username.isNullOrBlank() ||
+                    !username.removePrefix("@").matches(Regex("^[A-Za-z0-9_]{5,32}$")))) {
+            return@withContext "Юзернейм: 5–32 символа, латинские буквы, цифры или _."
+        }
+        try {
+            val body = JSONObject()
+                .put("phone", phone)
+                .put("create_user", createUser)
+                .apply {
+                    if (createUser && !username.isNullOrBlank()) {
+                        put("data", JSONObject().put("username", username.removePrefix("@")))
+                    }
+                }
+                .toString()
+                .toRequestBody(jsonType)
+            val request = Request.Builder()
+                .url("$base/auth/v1/otp")
+                .addHeader("apikey", key)
+                .addHeader("Content-Type", "application/json")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val responseText = response.body?.string().orEmpty()
+                val data = runCatching { JSONObject(responseText) }.getOrNull()
+                if (response.isSuccessful) "OTP_SENT"
+                else data?.let(::extractErrorMessage)
+                    ?: "Не удалось отправить SMS (HTTP ${response.code})."
+            }
+        } catch (e: IOException) {
+            "Нет соединения. Проверьте интернет и попробуйте снова."
+        } catch (e: Exception) {
+            "Не удалось отправить код. Попробуйте снова."
+        }
+    }
 
-    suspend fun signUp(email: String, password: String): Pair<String?, String> =
-        auth("signup", email, password)
+    suspend fun verifyPhoneOtp(
+        phone: String,
+        code: String,
+        username: String?
+    ): PhoneAuthResult = withContext(Dispatchers.IO) {
+        if (code.length != 6 || !code.all(Char::isDigit)) {
+            return@withContext PhoneAuthResult(null, null, null, false, "Введите шестизначный код из SMS.")
+        }
+        try {
+            val body = JSONObject()
+                .put("type", "sms")
+                .put("phone", phone)
+                .put("token", code)
+                .toString()
+                .toRequestBody(jsonType)
+            val request = Request.Builder()
+                .url("$base/auth/v1/verify")
+                .addHeader("apikey", key)
+                .addHeader("Content-Type", "application/json")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val responseText = response.body?.string().orEmpty()
+                val data = runCatching { JSONObject(responseText) }.getOrNull()
+                if (!response.isSuccessful) {
+                    return@withContext PhoneAuthResult(
+                        null, null, null, false,
+                        data?.let(::extractErrorMessage) ?: "Код не принят (HTTP ${response.code})."
+                    )
+                }
+                val access = data?.optString("access_token")?.takeIf { it.isNotBlank() && it != "null" }
+                val userId = data?.optJSONObject("user")?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+                if (access == null || userId == null) {
+                    return@withContext PhoneAuthResult(null, null, null, false, "Supabase не вернул сессию. Попробуйте войти ещё раз.")
+                }
 
-    suspend fun verifySignupOtp(email: String, code: String): Pair<String?, String> =
+                if (!username.isNullOrBlank()) {
+                    val saveError = saveProfile(access, userId, username.removePrefix("@"))
+                    if (saveError != null) {
+                        return@withContext PhoneAuthResult(access, userId, username.removePrefix("@"), false,
+                            "Вход выполнен, но профиль не сохранился: $saveError")
+                    }
+                    PhoneAuthResult(access, userId, username.removePrefix("@"), false, "Успешно")
+                } else {
+                    val profile = loadProfile(access, userId)
+                    PhoneAuthResult(access, userId, profile?.optString("username"),
+                        profile?.optBoolean("phone_visible", false) ?: false, "Успешно")
+                }
+            }
+        } catch (e: IOException) {
+            PhoneAuthResult(null, null, null, false, "Нет соединения. Проверьте интернет и попробуйте снова.")
+        } catch (e: Exception) {
+            PhoneAuthResult(null, null, null, false, "Не удалось проверить код. Попробуйте снова.")
+        }
+    }
+
+    suspend fun setPhoneVisibility(accessToken: String?, userId: String?, visible: Boolean): String? =
         withContext(Dispatchers.IO) {
-            if (code.length != 6 || !code.all(Char::isDigit)) {
-                return@withContext null to "Enter the 6-digit code from your email."
+            if (accessToken.isNullOrBlank() || userId.isNullOrBlank()) {
+                return@withContext "Сессия истекла. Войдите в FluGram заново."
             }
             try {
-                val body = JSONObject()
-                    .put("type", "signup")
-                    .put("email", email)
-                    .put("token", code)
-                    .toString()
-                    .toRequestBody(jsonType)
+                val body = JSONObject().put("phone_visible", visible).toString().toRequestBody(jsonType)
                 val request = Request.Builder()
-                    .url("$base/auth/v1/verify")
+                    .url("$base/rest/v1/profiles?user_id=eq.$userId")
                     .addHeader("apikey", key)
+                    .addHeader("Authorization", "Bearer $accessToken")
                     .addHeader("Content-Type", "application/json")
-                    .post(body)
+                    .addHeader("Prefer", "return=minimal")
+                    .patch(body)
                     .build()
                 client.newCall(request).execute().use { response ->
-                    val responseText = response.body?.string().orEmpty()
-                    val data = runCatching { JSONObject(responseText) }.getOrNull()
-                    if (!response.isSuccessful) {
-                        return@withContext null to (data?.let(::extractErrorMessage)
-                            ?: "Code verification failed (HTTP ${response.code}).")
+                    if (response.isSuccessful) null
+                    else {
+                        val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                        data?.let(::extractErrorMessage) ?: "Не удалось сохранить настройку (HTTP ${response.code})."
                     }
-                    val access = data?.optString("access_token")
-                        ?.takeIf { !it.isNullOrBlank() && it != "null" }
-                    if (access == null) null to "Email verified, but no session was returned. Please sign in."
-                    else access to "Success"
                 }
-            } catch (e: IOException) {
-                null to "Network error. Check your internet connection and try again."
             } catch (e: Exception) {
-                null to "Could not verify the code. Please try again."
+                "Не удалось сохранить настройку. Проверьте интернет."
             }
         }
 
-    private suspend fun auth(path: String, email: String, password: String): Pair<String?, String> =
-        withContext(Dispatchers.IO) {
-            if (key.isBlank()) return@withContext null to "App configuration is missing the public Supabase key."
-            if (email.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                return@withContext null to "Enter a valid email address."
-            }
-            if (password.length < 6) {
-                return@withContext null to "Password must contain at least 6 characters."
-            }
-            try {
-                val body = JSONObject().put("email", email).put("password", password)
-                    .toString().toRequestBody(jsonType)
-                val request = Request.Builder()
-                    .url("$base/auth/v1/$path")
-                    .addHeader("apikey", key)
-                    .addHeader("Content-Type", "application/json")
-                    .post(body)
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    val responseText = response.body?.string().orEmpty()
-                    val data = runCatching { JSONObject(responseText) }.getOrNull()
-                    if (!response.isSuccessful) {
-                        return@withContext null to (data?.let(::extractErrorMessage)
-                            ?: "Authentication failed (HTTP ${response.code}). Please try again.")
-                    }
-                    val access = data?.optString("access_token")
-                        ?.takeIf { !it.isNullOrBlank() && it != "null" }
-                    if (access == null) null to "OTP_SENT"
-                    else access to "Success"
-                }
-            } catch (e: IOException) {
-                null to "Network error. Check your internet connection and try again."
-            } catch (e: Exception) {
-                null to "Could not complete registration or sign-in. Please try again."
+    private fun saveProfile(accessToken: String, userId: String, username: String): String? {
+        val body = JSONObject()
+            .put("user_id", userId)
+            .put("username", username)
+            .put("phone_visible", false)
+            .toString()
+            .toRequestBody(jsonType)
+        val request = Request.Builder()
+            .url("$base/rest/v1/profiles?on_conflict=user_id")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $accessToken")
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Prefer", "resolution=merge-duplicates,return=minimal")
+            .post(body)
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.isSuccessful) null
+            else {
+                val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                data?.let(::extractErrorMessage) ?: "Ошибка сохранения профиля (HTTP ${response.code})."
             }
         }
+    }
+
+    private fun loadProfile(accessToken: String, userId: String): JSONObject? {
+        val request = Request.Builder()
+            .url("$base/rest/v1/profiles?select=username,phone_visible&user_id=eq.$userId")
+            .addHeader("apikey", key)
+            .addHeader("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val rows = JSONArray(response.body?.string().orEmpty())
+            if (rows.length() == 0) null else rows.optJSONObject(0)
+        }
+    }
 
     private fun extractErrorMessage(data: JSONObject): String {
         val fields = listOf("error_description", "msg", "message", "error")
@@ -102,7 +196,7 @@ class FluGramApi {
             if (value.isNotEmpty() && value != "null") return value
         }
         val code = data.optString("code").ifBlank { data.optString("error_code") }
-        return if (code.isNotBlank() && code != "null") "Authentication failed: $code"
-        else "Authentication was rejected. Check your details and try again."
+        return if (code.isNotBlank() && code != "null") "Ошибка авторизации: $code"
+        else "Запрос отклонён. Проверьте номер и попробуйте снова."
     }
 }
