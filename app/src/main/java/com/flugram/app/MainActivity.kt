@@ -36,7 +36,7 @@ private val Accent = Color(0xFF229ED9)
 private val TextMain = Color(0xFFF4F7FA)
 private val TextMuted = Color(0xFF8D9AA8)
 private val Gold = Color(0xFFFFC247)
-private data class Gift(val title: String, val price: String, val image: Int, val collectible: Boolean = true)
+private data class Gift(val id: String, val title: String, val price: Int, val emoji: String, val collectible: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { FluGramApp() } }
@@ -57,9 +57,12 @@ private fun FluGramApp() {
     var language by remember { mutableStateOf("Русский") }
     var selectedGift by remember { mutableStateOf<Gift?>(null) }
     var showRecipients by remember { mutableStateOf(false) }
+    var recipientUsername by remember { mutableStateOf("") }
+    var balance by remember { mutableLongStateOf(0L) }
+    var giftMessage by remember { mutableStateOf("") }
     var showBuyNotice by remember { mutableStateOf(false) }
     var profileTab by remember { mutableStateOf("all") }
-    val owned = remember { mutableStateListOf("gift_teddy", "gift_heart") }
+    val owned = remember { mutableStateListOf("teddy_heart", "heart_3d") }
     val scope = rememberCoroutineScope()
     val api = remember { FluGramApi() }
     val ru = language == "Русский"
@@ -75,6 +78,23 @@ private fun FluGramApp() {
                     authPrefs.edit().putString("refresh_token", restored.refreshToken).apply()
                     page = "home"
                 } else authPrefs.edit().clear().apply()
+            }
+        }
+        LaunchedEffect(token, userId) {
+            val currentToken = token
+            val currentUserId = userId
+            if (currentToken != null && currentUserId != null) {
+                val profile = api.getProfile(currentToken, currentUserId)
+                if (profile != null) {
+                    balance = profile.optLong("stars", 0L)
+                    if (profile.optBoolean("is_banned", false)) {
+                        status = if (ru) "Аккаунт заблокирован." else "Account is banned."
+                        token = null
+                        userId = null
+                        authPrefs.edit().clear().apply()
+                        page = "welcome"
+                    }
+                }
             }
         }
         when (page) {
@@ -108,14 +128,14 @@ private fun FluGramApp() {
                 phoneVisible = false, onPhoneVisibility = { },
                 status = status, onBack = { page = "home" }
             )
-            "gifts" -> GiftsScreen(ru, onBack = { page = "home" }, onGift = { selectedGift = it })
+            "gifts" -> GiftsScreen(ru, balance, onBack = { page = "home" }, onGift = { selectedGift = it })
             "profile" -> ProfileScreen(ru, username, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
             else -> HomeScreen(ru, { page = it }, { page = "welcome" })
         }
         selectedGift?.let { gift ->
             AlertDialog(onDismissRequest = { selectedGift = null }, containerColor = Panel,
                 title = { Text(gift.title, color = TextMain, fontWeight = FontWeight.Bold) },
-                text = { Column(horizontalAlignment = Alignment.CenterHorizontally) { Image(painterResource(gift.image), null, modifier = Modifier.size(118.dp)); Text("⭐ ${gift.price}", color = Gold, fontWeight = FontWeight.Bold); Text(if (ru) "Выберите действие с подарком" else "Choose what to do with this gift", color = TextMuted) } },
+                text = { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(gift.emoji, style = MaterialTheme.typography.displayLarge); Text("⭐ ${gift.price}", color = Gold, fontWeight = FontWeight.Bold); Text(if (ru) "Выберите действие с подарком" else "Choose what to do with this gift", color = TextMuted) } },
                 confirmButton = { TextButton(onClick = { selectedGift = null; showRecipients = true }) { Text(if (ru) "Отправить" else "Send") } },
                 dismissButton = { TextButton(onClick = { owned.add("gift_market_${(1..15).random().toString().padStart(2,'0')}"); selectedGift = null; showBuyNotice = true }) { Text(if (ru) "Купить себе" else "Buy for myself") } })
         }
