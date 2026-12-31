@@ -307,11 +307,14 @@ private fun FluGramApp() {
 @Composable private fun GiftsScreen(ru: Boolean, balance: Long, onBack: () -> Unit, onGift: (Gift) -> Unit) {
     var tab by remember { mutableStateOf(0) }
     val market = listOf(
-        Gift("heart_3d","Сияющее сердце",10,"💗"), Gift("blue_gift","Подарочная коробка",25,"🎁"),
-        Gift("roses","Букет роз",50,"💐"), Gift("teddy_heart","Мишка с сердцем",75,"🧸"),
-        Gift("cake","Праздничный торт",100,"🎂"), Gift("champagne","Бокалы",150,"🥂"),
-        Gift("cool_smile","Смайлик в очках",200,"😎"), Gift("diamond","Алмаз",250,"💎"),
-        Gift("yacht","Яхта",300,"🛥️"), Gift("crown","Корона",500,"👑")
+        Gift("market_01","Розовые туфли",2109,"👠"), Gift("market_02","Серебряная птица",2167,"🕊️"),
+        Gift("market_03","Золотое кольцо",2621,"💍"), Gift("market_04","Пустышка",1852,"🍼"),
+        Gift("market_05","Сигара",3389,"🚬"), Gift("market_06","Часы",3569,"⌚"),
+        Gift("market_07","Розовый шлем",2937,"🪖"), Gift("market_08","Автомобиль",6326,"🚙"),
+        Gift("market_09","Мишка",3886,"🧸"), Gift("market_10","Кристаллы",5016,"💎"),
+        Gift("market_11","Лапка",2345,"🐾"), Gift("market_12","Губы",3705,"💋"),
+        Gift("market_13","Лягушка",3525,"🐸"), Gift("market_14","Лошадь",8359,"🐴"),
+        Gift("market_15","Сапфировое кольцо",4428,"💍")
     )
     val collectibles = listOf(
         Gift("nft_candle","Свеча",1143,"🕯️",true), Gift("nft_monster","Монстрик",1348,"👾",true),
