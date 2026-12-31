@@ -10,8 +10,8 @@ android {
         applicationId = "com.flugram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
         buildConfigField("String", "SUPABASE_URL", "\"https://utwighqnfbwfepjvfxtz.supabase.co\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_uMJUYBc8Ck__IyR23s81lg_dyMyv1fa\"")
     }
