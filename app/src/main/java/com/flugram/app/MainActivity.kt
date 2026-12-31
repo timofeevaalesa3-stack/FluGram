@@ -135,18 +135,56 @@ private fun FluGramApp() {
         selectedGift?.let { gift ->
             AlertDialog(onDismissRequest = { selectedGift = null }, containerColor = Panel,
                 title = { Text(gift.title, color = TextMain, fontWeight = FontWeight.Bold) },
-                text = { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(gift.emoji, style = MaterialTheme.typography.displayLarge); Text("⭐ ${gift.price}", color = Gold, fontWeight = FontWeight.Bold); Text(if (ru) "Выберите действие с подарком" else "Choose what to do with this gift", color = TextMuted) } },
-                confirmButton = { TextButton(onClick = { selectedGift = null; showRecipients = true }) { Text(if (ru) "Отправить" else "Send") } },
-                dismissButton = { TextButton(onClick = { owned.add("gift_market_${(1..15).random().toString().padStart(2,'0')}"); selectedGift = null; showBuyNotice = true }) { Text(if (ru) "Купить себе" else "Buy for myself") } })
+                text = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(gift.emoji, style = MaterialTheme.typography.displayLarge)
+                    Text("⭐ ${gift.price}", color = Gold, fontWeight = FontWeight.Bold)
+                    Text(if (ru) "Баланс: ⭐ $balance" else "Balance: ⭐ $balance", color = TextMuted)
+                    if (balance < gift.price) Text(if (ru) "Недостаточно звёзд" else "Not enough Stars", color = Color(0xFFFF7777))
+                } },
+                confirmButton = { TextButton(enabled = balance >= gift.price, onClick = { recipientUsername = ""; showRecipients = true }) { Text(if (ru) "Подарить" else "Send") } },
+                dismissButton = { TextButton(enabled = balance >= gift.price, onClick = {
+                    scope.launch {
+                        val t = token
+                        val result = if (t == null) null else api.buyGift(t, gift.id)
+                        if (result?.optBoolean("success", false) == true) {
+                            balance = result.optLong("balance", balance - gift.price)
+                            owned.add(gift.id)
+                            giftMessage = if (ru) "Подарок куплен и добавлен в профиль." else "Gift purchased and added to your profile."
+                            showBuyNotice = true
+                        } else {
+                            giftMessage = if (ru) "Покупка не прошла. Проверь баланс и подключение." else "Purchase failed. Check your balance and connection."
+                            showBuyNotice = true
+                        }
+                        selectedGift = null
+                    }
+                }) { Text(if (ru) "Купить себе" else "Buy for myself") } })
         }
-        if (showRecipients) AlertDialog(onDismissRequest = { showRecipients = false }, containerColor = Panel,
-            title = { Text(if (ru) "Кому отправить?" else "Choose a chat", color = TextMain) },
-            text = { Column { listOf("Kirill", "Избранное", "FluGram News").forEach { name -> Row(Modifier.fillMaxWidth().clickable { showRecipients = false }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(38.dp).background(Panel2, CircleShape), contentAlignment = Alignment.Center) { Text(name.take(1), color = Accent, fontWeight = FontWeight.Bold) }; Spacer(Modifier.width(12.dp)); Text(name, color = TextMain) } } } },
-            confirmButton = { TextButton(onClick = { showRecipients = false }) { Text(if (ru) "Закрыть" else "Close") } })
+        if (showRecipients) AlertDialog(onDismissRequest = { showRecipients = false; selectedGift = null }, containerColor = Panel,
+            title = { Text(if (ru) "Кому отправить подарок?" else "Send gift to", color = TextMain) },
+            text = { Column {
+                Text(if (ru) "Введите точный @username получателя" else "Enter the recipient's exact @username", color = TextMuted)
+                OutlinedTextField(value = recipientUsername, onValueChange = { recipientUsername = it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) }, label = { Text("@username") }, singleLine = true)
+                Text(if (ru) "Стоимость: ⭐ ${selectedGift?.price ?: 0}" else "Price: ⭐ ${selectedGift?.price ?: 0}", color = Gold, modifier = Modifier.padding(top = 8.dp))
+            } },
+            confirmButton = { TextButton(enabled = recipientUsername.length >= 5 && selectedGift != null, onClick = {
+                val gift = selectedGift
+                val t = token
+                if (gift != null && t != null) scope.launch {
+                    val result = api.sendGift(t, gift.id, recipientUsername)
+                    if (result?.optBoolean("success", false) == true) {
+                        balance = result.optLong("balance", balance - gift.price)
+                        giftMessage = if (ru) "Подарок отправлен пользователю @${recipientUsername}." else "Gift sent to @${recipientUsername}."
+                    } else giftMessage = if (ru) "Не удалось отправить. Проверь юзернейм и баланс." else "Could not send. Check username and balance."
+                    showRecipients = false
+                    selectedGift = null
+                    showBuyNotice = true
+                }
+            }) { Text(if (ru) "Отправить" else "Send") } },
+            dismissButton = { TextButton(onClick = { showRecipients = false; selectedGift = null }) { Text(if (ru) "Отмена" else "Cancel") } })
         if (showBuyNotice) AlertDialog(onDismissRequest = { showBuyNotice = false }, containerColor = Panel,
-            title = { Text(if (ru) "Добавлено в профиль" else "Added to profile", color = TextMain) },
-            text = { Text(if (ru) "Подарок добавлен в демонстрационную коллекцию. Реальная оплата пока не подключена." else "The gift was added to the demo collection. Real payments are not connected yet.", color = TextMuted) },
-            confirmButton = { TextButton(onClick = { showBuyNotice = false; page = "profile" }) { Text(if (ru) "Открыть профиль" else "Open profile") } })
+            title = { Text(if (ru) "Готово" else "Done", color = TextMain) },
+            text = { Text(giftMessage, color = TextMuted) },
+            confirmButton = { TextButton(onClick = { showBuyNotice = false; if (giftMessage.contains("куплен") || giftMessage.contains("purchased")) page = "profile" }) { Text(if (ru) "Закрыть" else "Close") } })
     }
 }
 @Composable private fun AppLogo(modifier: Modifier = Modifier) { Image(painterResource(R.drawable.flugram_avatar), contentDescription = "FluGram", modifier = modifier.clip(RoundedCornerShape(18.dp))) }
