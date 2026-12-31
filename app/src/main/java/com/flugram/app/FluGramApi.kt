@@ -21,6 +21,43 @@ class FluGramApi {
     suspend fun signUp(email: String, password: String): Pair<String?, String> =
         auth("signup", email, password)
 
+    suspend fun verifySignupOtp(email: String, code: String): Pair<String?, String> =
+        withContext(Dispatchers.IO) {
+            if (code.length != 6 || !code.all(Char::isDigit)) {
+                return@withContext null to "Enter the 6-digit code from your email."
+            }
+            try {
+                val body = JSONObject()
+                    .put("type", "signup")
+                    .put("email", email)
+                    .put("token", code)
+                    .toString()
+                    .toRequestBody(jsonType)
+                val request = Request.Builder()
+                    .url("$base/auth/v1/verify")
+                    .addHeader("apikey", key)
+                    .addHeader("Content-Type", "application/json")
+                    .post(body)
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    val responseText = response.body?.string().orEmpty()
+                    val data = runCatching { JSONObject(responseText) }.getOrNull()
+                    if (!response.isSuccessful) {
+                        return@withContext null to (data?.let(::extractErrorMessage)
+                            ?: "Code verification failed (HTTP ${response.code}).")
+                    }
+                    val access = data?.optString("access_token")
+                        ?.takeIf { !it.isNullOrBlank() && it != "null" }
+                    if (access == null) null to "Email verified, but no session was returned. Please sign in."
+                    else access to "Success"
+                }
+            } catch (e: IOException) {
+                null to "Network error. Check your internet connection and try again."
+            } catch (e: Exception) {
+                null to "Could not verify the code. Please try again."
+            }
+        }
+
     private suspend fun auth(path: String, email: String, password: String): Pair<String?, String> =
         withContext(Dispatchers.IO) {
             if (key.isBlank()) return@withContext null to "App configuration is missing the public Supabase key."
@@ -30,39 +67,26 @@ class FluGramApi {
             if (password.length < 6) {
                 return@withContext null to "Password must contain at least 6 characters."
             }
-
             try {
-                val body = JSONObject()
-                    .put("email", email)
-                    .put("password", password)
-                    .toString()
-                    .toRequestBody(jsonType)
-
+                val body = JSONObject().put("email", email).put("password", password)
+                    .toString().toRequestBody(jsonType)
                 val request = Request.Builder()
                     .url("$base/auth/v1/$path")
                     .addHeader("apikey", key)
                     .addHeader("Content-Type", "application/json")
                     .post(body)
                     .build()
-
                 client.newCall(request).execute().use { response ->
                     val responseText = response.body?.string().orEmpty()
                     val data = runCatching { JSONObject(responseText) }.getOrNull()
-
                     if (!response.isSuccessful) {
-                        val message = data?.let(::extractErrorMessage)
-                            ?: "Authentication failed (HTTP ${response.code}). Please try again."
-                        return@withContext null to message
+                        return@withContext null to (data?.let(::extractErrorMessage)
+                            ?: "Authentication failed (HTTP ${response.code}). Please try again.")
                     }
-
                     val access = data?.optString("access_token")
                         ?.takeIf { !it.isNullOrBlank() && it != "null" }
-
-                    if (access == null) {
-                        null to "Account created. Check your email for the confirmation link, then sign in."
-                    } else {
-                        access to "Success"
-                    }
+                    if (access == null) null to "OTP_SENT"
+                    else access to "Success"
                 }
             } catch (e: IOException) {
                 null to "Network error. Check your internet connection and try again."
@@ -77,12 +101,8 @@ class FluGramApi {
             val value = data.optString(field).trim()
             if (value.isNotEmpty() && value != "null") return value
         }
-
         val code = data.optString("code").ifBlank { data.optString("error_code") }
-        return if (code.isNotBlank() && code != "null") {
-            "Authentication failed: $code"
-        } else {
-            "Authentication was rejected. Check your details and try again."
-        }
+        return if (code.isNotBlank() && code != "null") "Authentication failed: $code"
+        else "Authentication was rejected. Check your details and try again."
     }
 }
