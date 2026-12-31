@@ -45,13 +45,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FluGramApp() {
     var page by remember { mutableStateOf("welcome") }
-    var phone by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var isRegistration by remember { mutableStateOf(true) }
-    var otpCode by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var token by remember { mutableStateOf<String?>(null) }
     var userId by remember { mutableStateOf<String?>(null) }
     var phoneVisible by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val authPrefs = remember { context.getSharedPreferences("flugram_auth", android.content.Context.MODE_PRIVATE) }
     var status by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("Русский") }
     var selectedGift by remember { mutableStateOf<Gift?>(null) }
@@ -63,79 +64,49 @@ private fun FluGramApp() {
     val api = remember { FluGramApi() }
     val ru = language == "Русский"
     MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Navy, surface = Panel, onBackground = TextMain, onSurface = TextMain)) {
+        LaunchedEffect(Unit) {
+            val saved = authPrefs.getString("refresh_token", null)
+            if (!saved.isNullOrBlank()) {
+                val restored = api.restoreSession(saved)
+                if (restored.accessToken != null) {
+                    token = restored.accessToken
+                    userId = restored.userId
+                    username = restored.username.orEmpty()
+                    authPrefs.edit().putString("refresh_token", restored.refreshToken).apply()
+                    page = "home"
+                } else authPrefs.edit().clear().apply()
+            }
+        }
         when (page) {
             "welcome", "auth" -> AuthScreen(
-                ru = ru,
-                phone = phone,
-                onPhone = { phone = it },
-                username = username,
-                onUsername = { username = it },
-                isRegistration = isRegistration,
-                onModeChange = { isRegistration = it; status = "" },
+                ru = ru, username = username, onUsername = { username = it },
+                password = password, onPassword = { password = it },
+                isRegistration = isRegistration, onModeChange = { isRegistration = it; status = "" },
                 status = status,
                 onContinue = {
                     scope.launch {
-                        status = if (ru) "Отправляем SMS…" else "Sending SMS…"
-                        val result = api.sendPhoneOtp(
-                            phone.trim(),
-                            if (isRegistration) username.trim() else null,
-                            isRegistration
-                        )
-                        if (result == "OTP_SENT") {
-                            status = ""
-                            otpCode = ""
-                            page = "verify"
-                        } else status = result
-                    }
-                }
-            )
-            "verify" -> VerifyScreen(
-                ru = ru,
-                phone = phone,
-                code = otpCode,
-                onCode = { otpCode = it },
-                status = status,
-                onVerify = {
-                    scope.launch {
-                        status = if (ru) "Проверяем код…" else "Verifying code…"
-                        val result = api.verifyPhoneOtp(
-                            phone.trim(),
-                            otpCode.trim(),
-                            if (isRegistration) username.trim() else null
-                        )
+                        status = if (ru) "Подключаемся…" else "Connecting…"
+                        val result = if (isRegistration) api.registerUsername(username, password) else api.signIn(username, password)
                         token = result.accessToken
                         userId = result.userId
                         if (result.username != null) username = result.username
-                        phoneVisible = result.phoneVisible
                         status = result.message
-                        if (token != null) page = "home"
+                        if (result.accessToken != null && result.refreshToken != null) {
+                            authPrefs.edit().putString("refresh_token", result.refreshToken).apply()
+                            page = "home"
+                        }
                     }
-                },
-                onBack = { page = "auth"; status = "" }
+                }
             )
             "home" -> HomeScreen(ru, { page = it }, {
-                token = null
-                userId = null
-                username = ""
-                phone = ""
+                token = null; userId = null; username = ""; password = ""
+                authPrefs.edit().clear().apply()
                 page = "welcome"
             })
             "settings" -> SettingsScreen(
-                ru = ru,
-                language = language,
-                onLanguage = { language = it },
-                phoneVisible = phoneVisible,
-                onPhoneVisibility = { visible ->
-                    scope.launch {
-                        val error = api.setPhoneVisibility(token, userId, visible)
-                        if (error == null) {
-                            phoneVisible = visible
-                            status = if (ru) "Настройка сохранена" else "Setting saved"
-                        } else status = error
-                    }
-                },
-                status = status,
-                onBack = { page = "home" }
+                ru = ru, language = language, onLanguage = { language = it },
+                phoneVisible = false, onPhoneVisibility = { },
+                status = status, onBack = { page = "home" }
             )
             "gifts" -> GiftsScreen(ru, onBack = { page = "home" }, onGift = { selectedGift = it })
             "profile" -> ProfileScreen(ru, username, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
@@ -160,107 +131,45 @@ private fun FluGramApp() {
 }
 @Composable private fun AppLogo(modifier: Modifier = Modifier) { Image(painterResource(R.drawable.flugram_avatar), contentDescription = "FluGram", modifier = modifier.clip(RoundedCornerShape(18.dp))) }
 @Composable private fun AuthScreen(
-    ru: Boolean,
-    phone: String,
-    onPhone: (String) -> Unit,
-    username: String,
-    onUsername: (String) -> Unit,
-    isRegistration: Boolean,
-    onModeChange: (Boolean) -> Unit,
-    status: String,
-    onContinue: () -> Unit
+    ru: Boolean, username: String, onUsername: (String) -> Unit,
+    password: String, onPassword: (String) -> Unit,
+    isRegistration: Boolean, onModeChange: (Boolean) -> Unit,
+    status: String, onContinue: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxSize().background(Navy).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+    var visible by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Navy).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         AppLogo(Modifier.size(104.dp))
         Spacer(Modifier.height(16.dp))
         Text("FluGram", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = TextMain)
         Text(if (ru) "Общение без лишнего шума" else "Messaging without the noise", color = TextMuted)
         Spacer(Modifier.height(30.dp))
-        Text(
-            if (ru) { if (isRegistration) "Создать аккаунт" else "Войти в FluGram" }
+        Text(if (ru) { if (isRegistration) "Создать аккаунт" else "Войти в FluGram" }
             else { if (isRegistration) "Create account" else "Sign in to FluGram" },
-            color = TextMain,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
+            color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = phone,
-            onValueChange = onPhone,
-            label = { Text(if (ru) "Номер телефона" else "Phone number") },
-            placeholder = { Text("+4915112345678") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (isRegistration) {
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = username,
-                onValueChange = { onUsername(it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32)) },
-                label = { Text(if (ru) "Юзернейм" else "Username") },
-                placeholder = { Text("@Sedov5") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        OutlinedTextField(value = username,
+            onValueChange = { onUsername(it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32)) },
+            label = { Text(if (ru) "Юзернейм" else "Username") },
+            placeholder = { Text("@Sedov5") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = password, onValueChange = onPassword,
+            label = { Text(if (ru) "Пароль" else "Password") }, singleLine = true,
+            visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+                else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            trailingIcon = { TextButton(onClick = { visible = !visible }) { Text(if (visible) "Скрыть" else "Показать") } },
+            modifier = Modifier.fillMaxWidth())
+        if (isRegistration) Text(if (ru) "Минимум 8 символов" else "At least 8 characters",
+            color = TextMuted, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.align(Alignment.Start).padding(top = 4.dp))
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onContinue, enabled = username.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (ru) "Продолжить" else "Continue")
         }
         TextButton(onClick = { onModeChange(!isRegistration) }) {
-            Text(
-                if (ru) {
-                    if (isRegistration) "Уже есть аккаунт? Войти" else "Нет аккаунта? Зарегистрироваться"
-                } else {
-                    if (isRegistration) "Already have an account? Sign in" else "Create a new account"
-                }
-            )
+            Text(if (ru) { if (isRegistration) "Уже есть аккаунт? Войти" else "Нет аккаунта? Зарегистрироваться" }
+                else { if (isRegistration) "Already have an account? Sign in" else "Create a new account" })
         }
-        if (status.isNotBlank()) {
-            Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
-        }
-    }
-}
-@Composable private fun VerifyScreen(
-    ru: Boolean,
-    phone: String,
-    code: String,
-    onCode: (String) -> Unit,
-    status: String,
-    onVerify: () -> Unit,
-    onBack: () -> Unit
-) {
-    Column(
-        Modifier.fillMaxSize().background(Navy).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        AppLogo(Modifier.size(88.dp))
-        Spacer(Modifier.height(20.dp))
-        Text(if (ru) "Проверьте SMS" else "Check your SMS", color = TextMain,
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (ru) "Мы отправили шестизначный код на $phone" else "We sent a six-digit code to $phone",
-            color = TextMuted, textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(24.dp))
-        OutlinedTextField(
-            value = code,
-            onValueChange = { value -> onCode(value.filter(Char::isDigit).take(6)) },
-            label = { Text(if (ru) "Код из SMS" else "SMS code") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onVerify, enabled = code.length == 6, modifier = Modifier.fillMaxWidth()) {
-            Text(if (ru) "Подтвердить" else "Verify")
-        }
-        TextButton(onClick = onBack) { Text(if (ru) "Назад" else "Back") }
         if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
     }
 }
