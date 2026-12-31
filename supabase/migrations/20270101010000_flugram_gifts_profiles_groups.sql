@@ -134,3 +134,22 @@ drop policy if exists "Members can read group messages" on public.group_messages
 create policy "Members can read group messages" on public.group_messages for select to authenticated using (public.is_group_member(group_id));
 drop policy if exists "Members can send group messages" on public.group_messages;
 create policy "Members can send group messages" on public.group_messages for insert to authenticated with check (sender_id=auth.uid() and public.is_group_member(group_id));
+
+update public.gift_catalog set active=false where gift_id in ('heart_3d','blue_gift','roses','teddy_heart','cake','champagne','cool_smile','diamond','yacht','crown');
+insert into public.gift_catalog(gift_id,title,price_stars,collectible,image_key,active) values
+ ('market_01','Розовые туфли',2109,false,'market_01',true),
+ ('market_02','Серебряная птица',2167,false,'market_02',true),
+ ('market_03','Золотое кольцо',2621,false,'market_03',true),
+ ('market_04','Пустышка',1852,false,'market_04',true),
+ ('market_05','Сигара',3389,false,'market_05',true),
+ ('market_06','Часы',3569,false,'market_06',true),
+ ('market_07','Розовый шлем',2937,false,'market_07',true),
+ ('market_08','Автомобиль',6326,false,'market_08',true),
+ ('market_09','Мишка',3886,false,'market_09',true),
+ ('market_10','Кристаллы',5016,false,'market_10',true),
+ ('market_11','Лапка',2345,false,'market_11',true),
+ ('market_12','Губы',3705,false,'market_12',true),
+ ('market_13','Лягушка',3525,false,'market_13',true),
+ ('market_14','Лошадь',8359,false,'market_14',true),
+ ('market_15','Сапфировое кольцо',4428,false,'market_15',true)
+on conflict(gift_id) do update set title=excluded.title,price_stars=excluded.price_stars,collectible=false,image_key=excluded.image_key,active=true;
