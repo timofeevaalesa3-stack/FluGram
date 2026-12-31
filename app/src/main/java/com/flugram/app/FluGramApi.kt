@@ -9,7 +9,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class FluGramMessage(val id: String, val senderId: String, val body: String, val createdAt: String)\n\ndata class UsernameAuthResult(
+data class FluGramMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
+
+data class UsernameAuthResult(
     val accessToken: String?,
     val refreshToken: String?,
     val userId: String?,
