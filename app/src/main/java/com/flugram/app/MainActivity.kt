@@ -60,6 +60,8 @@ private fun FluGramApp() {
     var recipientUsername by remember { mutableStateOf("") }
     var balance by remember { mutableLongStateOf(0L) }
     var giftMessage by remember { mutableStateOf("") }
+    var activeConversationId by remember { mutableStateOf("") }
+    var activeChatName by remember { mutableStateOf("") }
     var showBuyNotice by remember { mutableStateOf(false) }
     var profileTab by remember { mutableStateOf("all") }
     val owned = remember { mutableStateListOf("teddy_heart", "heart_3d") }
@@ -132,6 +134,8 @@ private fun FluGramApp() {
                 status = status, onBack = { page = "home" }
             )
             "gifts" -> GiftsScreen(ru, balance, onBack = { page = "home" }, onGift = { selectedGift = it })
+            "search" -> UserSearchScreen(ru, token, api, onBack = { page = "home" }, onOpen = { name, id -> activeChatName = name; activeConversationId = id; page = "chat" })
+            "chat" -> ChatScreen(ru, token, userId, activeConversationId, activeChatName, api, onBack = { page = "search" })
             "profile" -> ProfileScreen(ru, username, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
             else -> HomeScreen(ru, { page = it }, { page = "welcome" })
         }
@@ -236,7 +240,7 @@ private fun FluGramApp() {
 }
 @Composable private fun HomeScreen(ru: Boolean, onNavigate: (String) -> Unit, onLogout: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Navy)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) { AppLogo(Modifier.size(42.dp)); Spacer(Modifier.width(12.dp)); Text("FluGram", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = TextMain, modifier = Modifier.weight(1f)); IconButton(onClick = { onNavigate("settings") }) { Icon(Icons.Default.Search, null, tint = TextMain) }; IconButton(onClick = { onNavigate("settings") }) { Icon(Icons.Default.MoreVert, null, tint = TextMain) } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) { AppLogo(Modifier.size(42.dp)); Spacer(Modifier.width(12.dp)); Text("FluGram", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = TextMain, modifier = Modifier.weight(1f)); IconButton(onClick = { onNavigate("search") }) { Icon(Icons.Default.Search, null, tint = TextMain) }; IconButton(onClick = { onNavigate("settings") }) { Icon(Icons.Default.MoreVert, null, tint = TextMain) } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(if (ru) "Все чаты" else "All chats", color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); TextButton(onClick = { onNavigate("gifts") }) { Icon(Icons.Default.CardGiftcard, null); Spacer(Modifier.width(5.dp)); Text(if (ru) "Подарки" else "Gifts") } }
         listOf("FluGram" to if (ru) "Добро пожаловать!" else "Welcome to FluGram!", "Избранное" to if (ru) "Ваши заметки и файлы" else "Your notes and files", "Новости FluGram" to if (ru) "Обновления приложения" else "App updates").forEach { item -> Row(Modifier.fillMaxWidth().clickable { }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(50.dp).background(Panel2, CircleShape), contentAlignment = Alignment.Center) { Text(item.first.take(1), color = Accent, fontWeight = FontWeight.Bold) }; Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text(item.first, color = TextMain, fontWeight = FontWeight.SemiBold); Text(item.second, color = TextMuted) }; Text("12:30", color = TextMuted) }; HorizontalDivider(color = Panel) }
         Spacer(Modifier.weight(1f)); BottomNav(ru, "chats", onNavigate)
@@ -389,4 +393,95 @@ private fun FluGramApp() {
         BottomNav(ru, "profile", { if (it == "home") onBack() else if (it == "gifts") onSend() })
     }
 }
+@Composable private fun UserSearchScreen(
+    ru: Boolean, token: String?, api: FluGramApi, onBack: () -> Unit, onOpen: (String, String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
+    var message by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().background(Navy)) {
+        TopBar(if (ru) "Поиск пользователей" else "Find people", onBack)
+        OutlinedTextField(value = query, onValueChange = { query = it.removePrefix("@").take(32) }, label = { Text("@username") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Button(onClick = {
+            val t = token
+            if (t == null || query.length < 1) { message = if (ru) "Введите юзернейм" else "Enter a username"; return@Button }
+            scope.launch {
+                loading = true
+                val rows = api.searchUsers(t, query)
+                results = if (rows == null) emptyList() else (0 until rows.length()).map { i ->
+                    val row = rows.getJSONObject(i)
+                    row.optString("username") to row.optBoolean("is_verified", false)
+                }
+                message = if (results.isEmpty()) { if (ru) "Никого не найдено" else "No users found" } else ""
+                loading = false
+            }
+        }, enabled = !loading, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(if (loading) "…" else if (ru) "Найти" else "Search")
+        }
+        if (message.isNotBlank()) Text(message, color = TextMuted, modifier = Modifier.padding(16.dp))
+        LazyColumn {
+            items(results) { result ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    val t = token
+                    if (t != null) scope.launch {
+                        val id = api.openConversation(t, result.first)
+                        if (id != null) onOpen(result.first, id) else message = if (ru) "Не удалось открыть чат" else "Could not open chat"
+                    }
+                }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).background(Panel2, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(result.first.take(1).uppercase(), color = Accent, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("@${result.first}", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    if (result.second) { Spacer(Modifier.width(6.dp)); Text("✓", color = Accent, fontWeight = FontWeight.Bold) }
+                }
+                HorizontalDivider(color = Panel)
+            }
+        }
+    }
+}
+
+@Composable private fun ChatScreen(
+    ru: Boolean, token: String?, userId: String?, conversationId: String, chatName: String,
+    api: FluGramApi, onBack: () -> Unit
+) {
+    var messages by remember { mutableStateOf<List<FluGramMessage>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token, conversationId) {
+        if (token != null && conversationId.isNotBlank()) messages = api.getMessages(token, conversationId)
+        loading = false
+    }
+    Column(Modifier.fillMaxSize().background(Navy)) {
+        TopBar("@$chatName", onBack)
+        if (loading) Text(if (ru) "Загружаем сообщения…" else "Loading messages…", color = TextMuted, modifier = Modifier.padding(16.dp))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), reverseLayout = false) {
+            items(messages) { item ->
+                val mine = item.senderId == userId
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Box(Modifier.padding(vertical = 4.dp).widthIn(max = 300.dp).background(if (mine) Color(0xFF174E70) else Panel, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                        Text(item.body, color = TextMain)
+                    }
+                }
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp))
+        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = draft, onValueChange = { draft = it.take(10000) }, placeholder = { Text(if (ru) "Сообщение" else "Message") }, modifier = Modifier.weight(1f))
+            IconButton(onClick = {
+                val t = token; val u = userId; val text = draft.trim()
+                if (t != null && u != null && text.isNotEmpty()) scope.launch {
+                    val sent = api.sendMessage(t, conversationId, u, text)
+                    if (sent) { draft = ""; messages = api.getMessages(t, conversationId); status = "" }
+                    else status = if (ru) "Не удалось отправить сообщение" else "Message could not be sent"
+                }
+            }) { Icon(Icons.Default.Send, null, tint = Accent) }
+        }
+    }
+}
+
 @Composable private fun TopBar(title: String, onBack: () -> Unit) { Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }; Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = TextMain) } }
