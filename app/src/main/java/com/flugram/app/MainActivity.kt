@@ -47,6 +47,7 @@ private fun FluGramApp() {
     var page by remember { mutableStateOf("welcome") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
     var token by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("Русский") }
@@ -62,7 +63,28 @@ private fun FluGramApp() {
         when (page) {
             "welcome", "auth" -> AuthScreen(ru, email, { email = it }, password, { password = it }, status,
                 onSignIn = { scope.launch { status = if (ru) "Выполняется вход…" else "Signing in…"; val result = api.signIn(email.trim(), password); token = result.first; status = result.second; if (token != null) page = "home" } },
-                onSignUp = { scope.launch { status = if (ru) "Создаём аккаунт…" else "Creating account…"; val result = api.signUp(email.trim(), password); token = result.first; status = result.second; if (token != null) page = "home" } })
+                onSignUp = { scope.launch {
+                    status = if (ru) "Создаём аккаунт…" else "Creating account…"
+                    val result = api.signUp(email.trim(), password)
+                    if (result.second == "OTP_SENT") {
+                        status = ""
+                        otpCode = ""
+                        page = "verify"
+                    } else {
+                        token = result.first
+                        status = result.second
+                        if (token != null) page = "home"
+                    }
+                } })
+            "verify" -> VerifyScreen(ru, email, otpCode, { otpCode = it }, status, onVerify = {
+                scope.launch {
+                    status = if (ru) "Проверяем код…" else "Verifying code…"
+                    val result = api.verifySignupOtp(email.trim(), otpCode.trim())
+                    token = result.first
+                    status = result.second
+                    if (token != null) page = "home"
+                }
+            }, onBack = { page = "auth"; status = "" })
             "home" -> HomeScreen(ru, { page = it }, { token = null; page = "welcome" })
             "settings" -> SettingsScreen(ru, language, { language = it }) { page = "home" }
             "gifts" -> GiftsScreen(ru, onBack = { page = "home" }, onGift = { selectedGift = it })
@@ -95,6 +117,43 @@ private fun FluGramApp() {
         Spacer(Modifier.height(10.dp)); OutlinedTextField(password, onPassword, label = { Text(if (ru) "Пароль" else "Password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp)); Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(if (ru) "Войти" else "Sign in") }
         OutlinedButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth()) { Text(if (ru) "Создать аккаунт" else "Create account") }
+        if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+@Composable private fun VerifyScreen(
+    ru: Boolean,
+    email: String,
+    code: String,
+    onCode: (String) -> Unit,
+    status: String,
+    onVerify: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Navy).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        AppLogo(Modifier.size(88.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(if (ru) "Проверьте почту" else "Check your email", color = TextMain,
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(if (ru) "Мы отправили шестизначный код на $email" else "We sent a six-digit code to $email",
+            color = TextMuted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(
+            value = code,
+            onValueChange = { value -> onCode(value.filter(Char::isDigit).take(6)) },
+            label = { Text(if (ru) "Код из письма" else "Email code") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onVerify, enabled = code.length == 6, modifier = Modifier.fillMaxWidth()) {
+            Text(if (ru) "Подтвердить" else "Verify")
+        }
+        TextButton(onClick = onBack) { Text(if (ru) "Назад" else "Back") }
         if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp))
     }
 }
