@@ -119,3 +119,18 @@ drop policy if exists "Users upload own avatar" on storage.objects;
 create policy "Users upload own avatar" on storage.objects for insert to authenticated with check(bucket_id='avatars' and (storage.foldername(name))[1]=auth.uid()::text);
 drop policy if exists "Users update own avatar" on storage.objects;
 create policy "Users update own avatar" on storage.objects for update to authenticated using(bucket_id='avatars' and (storage.foldername(name))[1]=auth.uid()::text) with check(bucket_id='avatars' and (storage.foldername(name))[1]=auth.uid()::text);
+
+create or replace function public.is_group_member(p_group_id uuid)
+returns boolean language sql stable security definer set search_path=public as $$
+ select auth.uid() is not null and exists(select 1 from public.group_members where group_id=p_group_id and user_id=auth.uid());
+$$;
+revoke all on function public.is_group_member(uuid) from public,anon;
+grant execute on function public.is_group_member(uuid) to authenticated;
+drop policy if exists "Group members can view groups" on public.groups;
+create policy "Group members can view groups" on public.groups for select to authenticated using (public.is_group_member(id));
+drop policy if exists "Members can view group membership" on public.group_members;
+create policy "Members can view group membership" on public.group_members for select to authenticated using (public.is_group_member(group_id));
+drop policy if exists "Members can read group messages" on public.group_messages;
+create policy "Members can read group messages" on public.group_messages for select to authenticated using (public.is_group_member(group_id));
+drop policy if exists "Members can send group messages" on public.group_messages;
+create policy "Members can send group messages" on public.group_messages for insert to authenticated with check (sender_id=auth.uid() and public.is_group_member(group_id));
