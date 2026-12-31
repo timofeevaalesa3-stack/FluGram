@@ -166,7 +166,7 @@ class FluGramApi {
             .addHeader("Prefer", "resolution=merge-duplicates,return=minimal")
             .post(body)
             .build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (response.isSuccessful) null
             else {
                 val data = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
@@ -182,7 +182,7 @@ class FluGramApi {
             .addHeader("Authorization", "Bearer $accessToken")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val rows = JSONArray(response.body?.string().orEmpty())
             if (rows.length() == 0) null else rows.optJSONObject(0)
