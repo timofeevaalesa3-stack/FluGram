@@ -87,6 +87,9 @@ private fun FluGramApp() {
                 val profile = api.getProfile(currentToken, currentUserId)
                 if (profile != null) {
                     balance = profile.optLong("stars", 0L)
+                    val savedGifts = api.getOwnedGiftIds(currentToken, currentUserId)
+                    owned.clear()
+                    owned.addAll(savedGifts)
                     if (profile.optBoolean("is_banned", false)) {
                         status = if (ru) "Аккаунт заблокирован." else "Account is banned."
                         token = null
@@ -340,19 +343,50 @@ private fun FluGramApp() {
     }
 }
 @Composable private fun ProfileScreen(ru: Boolean, username: String, owned: List<String>, tab: String, onTab: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val shown = if (tab == "nft") owned.filter { it.startsWith("gift_collect") } else owned
+    val art = mapOf(
+        "heart_3d" to "💗","blue_gift" to "🎁","roses" to "💐","teddy_heart" to "🧸","cake" to "🎂",
+        "champagne" to "🥂","cool_smile" to "😎","diamond" to "💎","yacht" to "🛥️","crown" to "👑",
+        "nft_candle" to "🕯️","nft_monster" to "👾","nft_potion" to "🧪","nft_jester" to "🤹",
+        "nft_mask" to "🎭","nft_helmet" to "🪖","nft_stylus" to "🖋️","nft_crystals" to "💠","nft_backpack" to "🎒"
+    )
+    val shown = if (tab == "nft") owned.filter { it.startsWith("nft_") } else owned.filter { !it.startsWith("nft_") }
     Column(Modifier.fillMaxSize().background(Navy)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) { AppLogo(Modifier.size(46.dp)); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(username.ifBlank { "User" }, color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(if (ru) "В сети" else "Online", color = TextMuted) }; Icon(Icons.Default.MoreVert, null, tint = TextMain) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(if (ru) "Выбрать фото" else "Photo", if (ru) "Изменить" else "Edit", if (ru) "Настройки" else "Settings").forEach { label -> Box(Modifier.weight(1f).background(Panel2, RoundedCornerShape(16.dp)).padding(vertical = 15.dp), contentAlignment = Alignment.Center) { Text(label, color = TextMain, fontWeight = FontWeight.SemiBold) } } }
-        Column(Modifier.fillMaxWidth().padding(16.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) { Text("@${username.ifBlank { "user" }}", color = TextMain, fontWeight = FontWeight.Bold); Text(if (ru) "Имя пользователя" else "Username", color = TextMuted); Spacer(Modifier.height(16.dp)); Text(if (ru) "Подарки" else "Gifts", color = TextMain, fontWeight = FontWeight.Bold); Text(if (ru) "Подарки и коллекционные NFT" else "Gifts and collectible NFTs", color = TextMuted) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).background(Panel, RoundedCornerShape(22.dp)).padding(4.dp)) {
-            listOf("all" to if (ru) "Все подарки" else "All gifts", "nft" to "NFT").forEach { (key, label) -> Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (tab == key) Panel2 else Color.Transparent).clickable { onTab(key) }.padding(10.dp), contentAlignment = Alignment.Center) { Text(label, color = if (tab == key) TextMain else TextMuted, fontWeight = FontWeight.SemiBold) } }
-            Box(Modifier.weight(1.3f).clickable(onClick = onSend).padding(10.dp), contentAlignment = Alignment.Center) { Text(if (ru) "+ Добавить коллекцию" else "+ Add collection", color = TextMuted, style = MaterialTheme.typography.labelMedium) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppLogo(Modifier.size(46.dp)); Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) { Text(username.ifBlank { "User" }, color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(if (ru) "Профиль FluGram" else "FluGram profile", color = TextMuted) }
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
         }
-        val imageIds = if (shown.isEmpty()) listOf(R.drawable.gift_teddy, R.drawable.gift_heart) else shown.mapNotNull { name -> context.resources.getIdentifier(name, "drawable", context.packageName).takeIf { it != 0 } }
-        LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(imageIds) { id -> Box(Modifier.fillMaxWidth().height(150.dp).background(Panel, RoundedCornerShape(16.dp)).padding(12.dp), contentAlignment = Alignment.Center) { Image(painterResource(id), null, modifier = Modifier.fillMaxSize()) } } }
-        Spacer(Modifier.weight(1f)); Button(onClick = onSend, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) { Icon(Icons.Default.CardGiftcard, null); Spacer(Modifier.width(8.dp)); Text(if (ru) "Отправить подарки" else "Send gifts") }; BottomNav(ru, "profile", { if (it == "home") onBack() else if (it == "gifts") onSend() })
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("@${username.ifBlank { "user" }}", color = TextMain, fontWeight = FontWeight.Bold)
+            Text(if (ru) "Имя пользователя" else "Username", color = TextMuted)
+            Spacer(Modifier.height(12.dp))
+            Text(if (ru) "Подарки и коллекционные NFT" else "Gifts and collectible NFTs", color = TextMain, fontWeight = FontWeight.Bold)
+            Text(if (ru) "Всего: ${owned.size}" else "Total: ${owned.size}", color = TextMuted)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).background(Panel, RoundedCornerShape(22.dp)).padding(4.dp)) {
+            listOf("all" to if (ru) "Все подарки" else "All gifts", "nft" to "NFT").forEach { (key, label) ->
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (tab == key) Panel2 else Color.Transparent).clickable { onTab(key) }.padding(10.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (tab == key) TextMain else TextMuted, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (shown.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(if (ru) "Здесь пока нет подарков" else "No gifts here yet", color = TextMuted)
+            }
+        } else {
+            LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(shown) { id ->
+                    Box(Modifier.fillMaxWidth().height(145.dp).background(Panel, RoundedCornerShape(16.dp)).padding(12.dp), contentAlignment = Alignment.Center) {
+                        Text(art[id] ?: "🎁", style = MaterialTheme.typography.displayLarge)
+                    }
+                }
+            }
+        }
+        Button(onClick = onSend, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) {
+            Icon(Icons.Default.CardGiftcard, null); Spacer(Modifier.width(8.dp)); Text(if (ru) "Отправить подарки" else "Send gifts")
+        }
+        BottomNav(ru, "profile", { if (it == "home") onBack() else if (it == "gifts") onSend() })
     }
 }
 @Composable private fun TopBar(title: String, onBack: () -> Unit) { Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }; Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = TextMain) } }
