@@ -257,17 +257,47 @@ private fun FluGramApp() {
         }
     }
 }
-@Composable private fun GiftsScreen(ru: Boolean, onBack: () -> Unit, onGift: (Gift) -> Unit) {
+@Composable private fun GiftsScreen(ru: Boolean, balance: Long, onBack: () -> Unit, onGift: (Gift) -> Unit) {
     var tab by remember { mutableStateOf(0) }
-    val market = listOf(Gift("Розовые туфли", "2,109+", R.drawable.gift_market_01), Gift("Серебряная птица", "2,167+", R.drawable.gift_market_02), Gift("Золотое кольцо", "2,621+", R.drawable.gift_market_03), Gift("Пустышка", "1,852+", R.drawable.gift_market_04), Gift("Сигара", "3,389+", R.drawable.gift_market_05), Gift("Часы", "3,569+", R.drawable.gift_market_06), Gift("Розовый шлем", "2,937+", R.drawable.gift_market_07), Gift("Автомобиль", "6,326+", R.drawable.gift_market_08), Gift("Мишка", "3,886+", R.drawable.gift_market_09), Gift("Кристаллы", "5,016+", R.drawable.gift_market_10), Gift("Облако", "2,345+", R.drawable.gift_market_11), Gift("Губы", "3,705+", R.drawable.gift_market_12), Gift("Лягушка", "3,525+", R.drawable.gift_market_13), Gift("Лошадь", "8,359+", R.drawable.gift_market_14), Gift("Сапфировое кольцо", "4,428+", R.drawable.gift_market_15))
-    val collectibles = listOf(Gift("Свеча", "1,143", R.drawable.gift_collect_01), Gift("Монстрик", "1,348", R.drawable.gift_collect_02), Gift("Свеча", "15,161", R.drawable.gift_collect_03), Gift("Зелье", "8,105", R.drawable.gift_collect_04), Gift("1984", "71,713", R.drawable.gift_collect_05), Gift("Зелье", "26,482", R.drawable.gift_collect_06), Gift("Шут", "36,537", R.drawable.gift_collect_07), Gift("Маска", "7,900", R.drawable.gift_collect_08), Gift("Шут", "40,952", R.drawable.gift_collect_09))
+    val market = listOf(
+        Gift("heart_3d","Сияющее сердце",10,"💗"), Gift("blue_gift","Подарочная коробка",25,"🎁"),
+        Gift("roses","Букет роз",50,"💐"), Gift("teddy_heart","Мишка с сердцем",75,"🧸"),
+        Gift("cake","Праздничный торт",100,"🎂"), Gift("champagne","Бокалы",150,"🥂"),
+        Gift("cool_smile","Смайлик в очках",200,"😎"), Gift("diamond","Алмаз",250,"💎"),
+        Gift("yacht","Яхта",300,"🛥️"), Gift("crown","Корона",500,"👑")
+    )
+    val collectibles = listOf(
+        Gift("nft_candle","Свеча",1143,"🕯️",true), Gift("nft_monster","Монстрик",1348,"👾",true),
+        Gift("nft_potion","Зелье",8105,"🧪",true), Gift("nft_jester","Шут",36537,"🤹",true),
+        Gift("nft_mask","Маска",7900,"🎭",true), Gift("nft_helmet","Шлем",16161,"🪖",true),
+        Gift("nft_stylus","Перо",26482,"🖋️",true), Gift("nft_crystals","Кристаллы",15161,"💠",true),
+        Gift("nft_backpack","Рюкзак",40952,"🎒",true)
+    )
     val shown = if (tab == 0) market else collectibles
     Column(Modifier.fillMaxSize().background(Navy)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }; Text(if (ru) "Купить подарок" else "Buy a gift", color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center); Text("⭐ 0", color = Gold, fontWeight = FontWeight.Bold) }
-        Row(Modifier.align(Alignment.CenterHorizontally).background(Panel, RoundedCornerShape(28.dp)).padding(4.dp)) { listOf(if (ru) "Все" else "All", if (ru) "Коллекционные" else "Collectibles").forEachIndexed { i, label -> Box(Modifier.clip(RoundedCornerShape(24.dp)).background(if (tab == i) Panel2 else Color.Transparent).clickable { tab = i }.padding(horizontal = 20.dp, vertical = 10.dp)) { Text(label, color = if (tab == i) TextMain else TextMuted, fontWeight = FontWeight.SemiBold) } } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
+            Text(if (ru) "Подарки" else "Gifts", color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text("⭐ $balance", color = Gold, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.align(Alignment.CenterHorizontally).background(Panel, RoundedCornerShape(28.dp)).padding(4.dp)) {
+            listOf(if (ru) "Обычные" else "Regular", "NFT").forEachIndexed { i, label ->
+                Box(Modifier.clip(RoundedCornerShape(24.dp)).background(if (tab == i) Panel2 else Color.Transparent).clickable { tab = i }.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    Text(label, color = if (tab == i) TextMain else TextMuted, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(shown) { gift -> Column(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(Panel).clickable { onGift(gift) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) { Image(painterResource(gift.image), gift.title, modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp)); Box(Modifier.fillMaxWidth().background(Color(0xFF343A3D), RoundedCornerShape(18.dp)).padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Text("⭐ ${gift.price}", color = Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium) } } }
+            items(shown) { gift ->
+                Column(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(Panel).clickable { onGift(gift) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                    Text(gift.emoji, style = MaterialTheme.typography.displayMedium, modifier = Modifier.weight(1f).wrapContentHeight(Alignment.CenterVertically))
+                    Text(gift.title, color = TextMain, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Box(Modifier.fillMaxWidth().background(Color(0xFF343A3D), RoundedCornerShape(18.dp)).padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                        Text("⭐ ${gift.price}", color = Gold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
         }
     }
 }
