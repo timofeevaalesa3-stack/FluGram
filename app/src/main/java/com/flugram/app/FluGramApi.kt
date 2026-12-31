@@ -9,7 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class UsernameAuthResult(
+data class FluGramMessage(val id: String, val senderId: String, val body: String, val createdAt: String)\n\ndata class UsernameAuthResult(
     val accessToken: String?,
     val refreshToken: String?,
     val userId: String?,
@@ -153,6 +153,22 @@ class FluGramApi {
                 }
             } catch (_: Exception) { null }
         }
+
+    suspend fun getMessages(accessToken: String, conversationId: String): List<FluGramMessage> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url("$base/rest/v1/messages?conversation_id=eq.$conversationId&select=id,sender_id,body,created_at&order=created_at.asc")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) emptyList() else {
+                    val rows = JSONArray(response.body?.string().orEmpty())
+                    (0 until rows.length()).map {
+                        val row = rows.getJSONObject(it)
+                        FluGramMessage(row.optString("id"), row.optString("sender_id"), row.optString("body"), row.optString("created_at"))
+                    }
+                }
+            }
+        } catch (_: Exception) { emptyList() }
+    }
 
     suspend fun sendMessage(accessToken: String, conversationId: String, senderId: String, body: String): Boolean =
         withContext(Dispatchers.IO) {
