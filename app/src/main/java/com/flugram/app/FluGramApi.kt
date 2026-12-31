@@ -106,6 +106,19 @@ class FluGramApi {
         } catch (_: Exception) { null }
     }
 
+    suspend fun getOwnedGiftIds(accessToken: String, userId: String): List<String> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url("$base/rest/v1/user_gifts?owner_id=eq.$userId&select=gift_id&order=created_at.desc")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) emptyList() else {
+                    val rows = JSONArray(response.body?.string().orEmpty())
+                    (0 until rows.length()).map { rows.getJSONObject(it).optString("gift_id") }.filter { it.isNotBlank() }
+                }
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
     suspend fun buyGift(accessToken: String, giftId: String): JSONObject? =
         rpc(accessToken, "buy_gift", JSONObject().put("p_gift_id", giftId))
 
