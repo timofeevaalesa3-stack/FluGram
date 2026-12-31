@@ -138,7 +138,7 @@ private fun FluGramApp() {
                 onBack = { page = "home" }
             )
             "gifts" -> GiftsScreen(ru, onBack = { page = "home" }, onGift = { selectedGift = it })
-            "profile" -> ProfileScreen(ru, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
+            "profile" -> ProfileScreen(ru, username, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
             else -> HomeScreen(ru, { page = it }, { page = "welcome" })
         }
         selectedGift?.let { gift ->
@@ -342,13 +342,13 @@ private fun FluGramApp() {
         }
     }
 }
-@Composable private fun ProfileScreen(ru: Boolean, owned: List<String>, tab: String, onTab: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
+@Composable private fun ProfileScreen(ru: Boolean, username: String, owned: List<String>, tab: String, onTab: (String) -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val shown = if (tab == "nft") owned.filter { it.startsWith("gift_collect") } else owned
     Column(Modifier.fillMaxSize().background(Navy)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) { AppLogo(Modifier.size(46.dp)); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text("Kirill", color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(if (ru) "В сети" else "Online", color = TextMuted) }; Icon(Icons.Default.MoreVert, null, tint = TextMain) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) { AppLogo(Modifier.size(46.dp)); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(username.ifBlank { "User" }, color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(if (ru) "В сети" else "Online", color = TextMuted) }; Icon(Icons.Default.MoreVert, null, tint = TextMain) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(if (ru) "Выбрать фото" else "Photo", if (ru) "Изменить" else "Edit", if (ru) "Настройки" else "Settings").forEach { label -> Box(Modifier.weight(1f).background(Panel2, RoundedCornerShape(16.dp)).padding(vertical = 15.dp), contentAlignment = Alignment.Center) { Text(label, color = TextMain, fontWeight = FontWeight.SemiBold) } } }
-        Column(Modifier.fillMaxWidth().padding(16.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) { Text("@Kirill", color = TextMain, fontWeight = FontWeight.Bold); Text(if (ru) "Имя пользователя" else "Username", color = TextMuted); Spacer(Modifier.height(16.dp)); Text(if (ru) "Подарки" else "Gifts", color = TextMain, fontWeight = FontWeight.Bold); Text(if (ru) "Подарки и коллекционные NFT" else "Gifts and collectible NFTs", color = TextMuted) }
+        Column(Modifier.fillMaxWidth().padding(16.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) { Text("@${username.ifBlank { "user" }}", color = TextMain, fontWeight = FontWeight.Bold); Text(if (ru) "Имя пользователя" else "Username", color = TextMuted); Spacer(Modifier.height(16.dp)); Text(if (ru) "Подарки" else "Gifts", color = TextMain, fontWeight = FontWeight.Bold); Text(if (ru) "Подарки и коллекционные NFT" else "Gifts and collectible NFTs", color = TextMuted) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).background(Panel, RoundedCornerShape(22.dp)).padding(4.dp)) {
             listOf("all" to if (ru) "Все подарки" else "All gifts", "nft" to "NFT").forEach { (key, label) -> Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (tab == key) Panel2 else Color.Transparent).clickable { onTab(key) }.padding(10.dp), contentAlignment = Alignment.Center) { Text(label, color = if (tab == key) TextMain else TextMuted, fontWeight = FontWeight.SemiBold) } }
             Box(Modifier.weight(1.3f).clickable(onClick = onSend).padding(10.dp), contentAlignment = Alignment.Center) { Text(if (ru) "+ Добавить коллекцию" else "+ Add collection", color = TextMuted, style = MaterialTheme.typography.labelMedium) }
