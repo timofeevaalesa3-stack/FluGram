@@ -93,5 +93,102 @@ class FluGramApi {
             } catch (e: Exception) { "Не удалось сохранить настройку. Проверьте интернет." }
         }
 
+
+    suspend fun getProfile(accessToken: String, userId: String): JSONObject? = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url("$base/rest/v1/profiles?user_id=eq.$userId&select=user_id,username,display_name,avatar_url,stars,is_verified,is_banned,premium_until,username_font,public_id")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val rows = JSONArray(response.body?.string().orEmpty())
+                if (rows.length() == 0) null else rows.getJSONObject(0)
+            }
+        } catch (_: Exception) { null }
+    }
+
+    suspend fun buyGift(accessToken: String, giftId: String): JSONObject? =
+        rpc(accessToken, "buy_gift", JSONObject().put("p_gift_id", giftId))
+
+    suspend fun sendGift(accessToken: String, giftId: String, recipientUsername: String): JSONObject? =
+        rpc(accessToken, "send_gift", JSONObject().put("p_gift_id", giftId).put("p_recipient_username", recipientUsername.trim().removePrefix("@")))
+
+    suspend fun toggleGiftPin(accessToken: String, giftUuid: String, pinned: Boolean): JSONObject? =
+        rpc(accessToken, "toggle_gift_pin", JSONObject().put("p_gift_uuid", giftUuid).put("p_pinned", pinned))
+
+    suspend fun searchUsers(accessToken: String, query: String): JSONArray? =
+        withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder().url("$base/rest/v1/rpc/search_users")
+                    .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken")
+                    .addHeader("Content-Type", "application/json")
+                    .post(JSONObject().put("p_query", query.trim().removePrefix("@")).toString().toRequestBody(jsonType)).build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else JSONArray(response.body?.string().orEmpty())
+                }
+            } catch (_: Exception) { null }
+        }
+
+    suspend fun openConversation(accessToken: String, username: String): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder().url("$base/rest/v1/rpc/open_conversation")
+                    .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken")
+                    .addHeader("Content-Type", "application/json")
+                    .post(JSONObject().put("p_username", username.trim().removePrefix("@")).toString().toRequestBody(jsonType)).build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.string()?.trim()?.trim('"')
+                }
+            } catch (_: Exception) { null }
+        }
+
+    suspend fun sendMessage(accessToken: String, conversationId: String, senderId: String, body: String): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder().url("$base/rest/v1/messages")
+                    .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken")
+                    .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal")
+                    .post(JSONObject().put("conversation_id", conversationId).put("sender_id", senderId).put("body", body).toString().toRequestBody(jsonType)).build()
+                client.newCall(request).execute().use { it.isSuccessful }
+            } catch (_: Exception) { false }
+        }
+
+    suspend fun createGroup(accessToken: String, title: String, usernames: List<String>): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val names = JSONArray()
+                usernames.forEach { names.put(it.trim().removePrefix("@")) }
+                val request = Request.Builder().url("$base/rest/v1/rpc/create_group")
+                    .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken")
+                    .addHeader("Content-Type", "application/json")
+                    .post(JSONObject().put("p_title", title).put("p_usernames", names).toString().toRequestBody(jsonType)).build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.string()?.trim()?.trim('"')
+                }
+            } catch (_: Exception) { null }
+        }
+
+    suspend fun updateProfile(accessToken: String, userId: String, displayName: String, username: String): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                val body = JSONObject().put("display_name", displayName.trim()).put("username", username.trim().removePrefix("@"))
+                    .toString().toRequestBody(jsonType)
+                val request = Request.Builder().url("$base/rest/v1/profiles?user_id=eq.$userId")
+                    .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken")
+                    .addHeader("Content-Type", "application/json").addHeader("Prefer", "return=minimal").patch(body).build()
+                client.newCall(request).execute().use { it.isSuccessful }
+            } catch (_: Exception) { false }
+        }
+
+    private suspend fun rpc(accessToken: String, name: String, body: JSONObject): JSONObject? = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url("$base/rest/v1/rpc/$name")
+                .addHeader("apikey", key).addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json").post(body.toString().toRequestBody(jsonType)).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            }
+        } catch (_: Exception) { null }
+    }
+
     private fun failure(message: String) = UsernameAuthResult(null, null, null, null, false, message)
 }
