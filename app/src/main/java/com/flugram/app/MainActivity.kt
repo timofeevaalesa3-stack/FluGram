@@ -64,7 +64,7 @@ private fun FluGramApp() {
     var activeChatName by remember { mutableStateOf("") }
     var showBuyNotice by remember { mutableStateOf(false) }
     var profileTab by remember { mutableStateOf("all") }
-    val owned = remember { mutableStateListOf("teddy_heart", "heart_3d") }
+    val owned = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     val api = remember { FluGramApi() }
     val ru = language == "Русский"
@@ -357,7 +357,13 @@ private fun FluGramApp() {
     Column(Modifier.fillMaxSize().background(Navy)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             AppLogo(Modifier.size(46.dp)); Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) { Text(username.ifBlank { "User" }, color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(if (ru) "Профиль FluGram" else "FluGram profile", color = TextMuted) }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(username.ifBlank { "User" }, color = TextMain, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (owned.any { it.startsWith("nft_") }) { Spacer(Modifier.width(6.dp)); Text("NFT", color = Gold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                }
+                Text(if (ru) "Профиль FluGram" else "FluGram profile", color = TextMuted)
+            }
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
