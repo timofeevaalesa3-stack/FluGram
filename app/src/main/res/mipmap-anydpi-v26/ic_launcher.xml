@@ -1,0 +1,4 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="#000000" />
+    <foreground android:drawable="@drawable/flugram_icon" />
+</adaptive-icon>
