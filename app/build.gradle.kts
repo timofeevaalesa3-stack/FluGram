@@ -10,10 +10,10 @@ android {
         applicationId = "com.flugram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         buildConfigField("String", "SUPABASE_URL", "\"https://utwighqnfbwfepjvfxtz.supabase.co\"")
-                        buildConfigField("String", "SUPABASE_ANON_KEY", "\"\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_uMJUYBc8Ck__IyR23s81lg_dyMyv1fa\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
