@@ -45,10 +45,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FluGramApp() {
     var page by remember { mutableStateOf("welcome") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var isRegistration by remember { mutableStateOf(true) }
     var otpCode by remember { mutableStateOf("") }
     var token by remember { mutableStateOf<String?>(null) }
+    var userId by remember { mutableStateOf<String?>(null) }
+    var phoneVisible by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("Русский") }
     var selectedGift by remember { mutableStateOf<Gift?>(null) }
@@ -61,32 +64,79 @@ private fun FluGramApp() {
     val ru = language == "Русский"
     MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Navy, surface = Panel, onBackground = TextMain, onSurface = TextMain)) {
         when (page) {
-            "welcome", "auth" -> AuthScreen(ru, email, { email = it }, password, { password = it }, status,
-                onSignIn = { scope.launch { status = if (ru) "Выполняется вход…" else "Signing in…"; val result = api.signIn(email.trim(), password); token = result.first; status = result.second; if (token != null) page = "home" } },
-                onSignUp = { scope.launch {
-                    status = if (ru) "Создаём аккаунт…" else "Creating account…"
-                    val result = api.signUp(email.trim(), password)
-                    if (result.second == "OTP_SENT") {
-                        status = ""
-                        otpCode = ""
-                        page = "verify"
-                    } else {
-                        token = result.first
-                        status = result.second
+            "welcome", "auth" -> AuthScreen(
+                ru = ru,
+                phone = phone,
+                onPhone = { phone = it },
+                username = username,
+                onUsername = { username = it },
+                isRegistration = isRegistration,
+                onModeChange = { isRegistration = it; status = "" },
+                status = status,
+                onContinue = {
+                    scope.launch {
+                        status = if (ru) "Отправляем SMS…" else "Sending SMS…"
+                        val result = api.sendPhoneOtp(
+                            phone.trim(),
+                            if (isRegistration) username.trim() else null,
+                            isRegistration
+                        )
+                        if (result == "OTP_SENT") {
+                            status = ""
+                            otpCode = ""
+                            page = "verify"
+                        } else status = result
+                    }
+                }
+            )
+            "verify" -> VerifyScreen(
+                ru = ru,
+                phone = phone,
+                code = otpCode,
+                onCode = { otpCode = it },
+                status = status,
+                onVerify = {
+                    scope.launch {
+                        status = if (ru) "Проверяем код…" else "Verifying code…"
+                        val result = api.verifyPhoneOtp(
+                            phone.trim(),
+                            otpCode.trim(),
+                            if (isRegistration) username.trim() else null
+                        )
+                        token = result.accessToken
+                        userId = result.userId
+                        if (result.username != null) username = result.username
+                        phoneVisible = result.phoneVisible
+                        status = result.message
                         if (token != null) page = "home"
                     }
-                } })
-            "verify" -> VerifyScreen(ru, email, otpCode, { otpCode = it }, status, onVerify = {
-                scope.launch {
-                    status = if (ru) "Проверяем код…" else "Verifying code…"
-                    val result = api.verifySignupOtp(email.trim(), otpCode.trim())
-                    token = result.first
-                    status = result.second
-                    if (token != null) page = "home"
-                }
-            }, onBack = { page = "auth"; status = "" })
-            "home" -> HomeScreen(ru, { page = it }, { token = null; page = "welcome" })
-            "settings" -> SettingsScreen(ru, language, { language = it }) { page = "home" }
+                },
+                onBack = { page = "auth"; status = "" }
+            )
+            "home" -> HomeScreen(ru, { page = it }, {
+                token = null
+                userId = null
+                username = ""
+                phone = ""
+                page = "welcome"
+            })
+            "settings" -> SettingsScreen(
+                ru = ru,
+                language = language,
+                onLanguage = { language = it },
+                phoneVisible = phoneVisible,
+                onPhoneVisibility = { visible ->
+                    scope.launch {
+                        val error = api.setPhoneVisibility(token, userId, visible)
+                        if (error == null) {
+                            phoneVisible = visible
+                            status = if (ru) "Настройка сохранена" else "Setting saved"
+                        } else status = error
+                    }
+                },
+                status = status,
+                onBack = { page = "home" }
+            )
             "gifts" -> GiftsScreen(ru, onBack = { page = "home" }, onGift = { selectedGift = it })
             "profile" -> ProfileScreen(ru, owned, profileTab, { profileTab = it }, { page = "gifts" }) { page = "home" }
             else -> HomeScreen(ru, { page = it }, { page = "welcome" })
@@ -109,20 +159,75 @@ private fun FluGramApp() {
     }
 }
 @Composable private fun AppLogo(modifier: Modifier = Modifier) { Image(painterResource(R.drawable.flugram_avatar), contentDescription = "FluGram", modifier = modifier.clip(RoundedCornerShape(18.dp))) }
-@Composable private fun AuthScreen(ru: Boolean, email: String, onEmail: (String) -> Unit, password: String, onPassword: (String) -> Unit, status: String, onSignIn: () -> Unit, onSignUp: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Navy).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        AppLogo(Modifier.size(104.dp)); Spacer(Modifier.height(16.dp)); Text("FluGram", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = TextMain)
-        Text(if (ru) "Общение без лишнего шума" else "Messaging without the noise", color = TextMuted); Spacer(Modifier.height(32.dp))
-        OutlinedTextField(email, onEmail, label = { Text(if (ru) "Электронная почта" else "Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp)); OutlinedTextField(password, onPassword, label = { Text(if (ru) "Пароль" else "Password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp)); Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(if (ru) "Войти" else "Sign in") }
-        OutlinedButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth()) { Text(if (ru) "Создать аккаунт" else "Create account") }
-        if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp))
+@Composable private fun AuthScreen(
+    ru: Boolean,
+    phone: String,
+    onPhone: (String) -> Unit,
+    username: String,
+    onUsername: (String) -> Unit,
+    isRegistration: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    status: String,
+    onContinue: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Navy).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        AppLogo(Modifier.size(104.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("FluGram", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = TextMain)
+        Text(if (ru) "Общение без лишнего шума" else "Messaging without the noise", color = TextMuted)
+        Spacer(Modifier.height(30.dp))
+        Text(
+            if (ru) { if (isRegistration) "Создать аккаунт" else "Войти в FluGram" }
+            else { if (isRegistration) "Create account" else "Sign in to FluGram" },
+            color = TextMain,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = phone,
+            onValueChange = onPhone,
+            label = { Text(if (ru) "Номер телефона" else "Phone number") },
+            placeholder = { Text("+4915112345678") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (isRegistration) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = username,
+                onValueChange = { onUsername(it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32)) },
+                label = { Text(if (ru) "Юзернейм" else "Username") },
+                placeholder = { Text("@Sedov5") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+            Text(if (ru) "Продолжить" else "Continue")
+        }
+        TextButton(onClick = { onModeChange(!isRegistration) }) {
+            Text(
+                if (ru) {
+                    if (isRegistration) "Уже есть аккаунт? Войти" else "Нет аккаунта? Зарегистрироваться"
+                } else {
+                    if (isRegistration) "Already have an account? Sign in" else "Create a new account"
+                }
+            )
+        }
+        if (status.isNotBlank()) {
+            Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
+        }
     }
 }
 @Composable private fun VerifyScreen(
     ru: Boolean,
-    email: String,
+    phone: String,
     code: String,
     onCode: (String) -> Unit,
     status: String,
@@ -136,16 +241,18 @@ private fun FluGramApp() {
     ) {
         AppLogo(Modifier.size(88.dp))
         Spacer(Modifier.height(20.dp))
-        Text(if (ru) "Проверьте почту" else "Check your email", color = TextMain,
+        Text(if (ru) "Проверьте SMS" else "Check your SMS", color = TextMain,
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text(if (ru) "Мы отправили шестизначный код на $email" else "We sent a six-digit code to $email",
-            color = TextMuted, textAlign = TextAlign.Center)
+        Text(
+            if (ru) "Мы отправили шестизначный код на $phone" else "We sent a six-digit code to $phone",
+            color = TextMuted, textAlign = TextAlign.Center
+        )
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(
             value = code,
             onValueChange = { value -> onCode(value.filter(Char::isDigit).take(6)) },
-            label = { Text(if (ru) "Код из письма" else "Email code") },
+            label = { Text(if (ru) "Код из SMS" else "SMS code") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -154,7 +261,7 @@ private fun FluGramApp() {
             Text(if (ru) "Подтвердить" else "Verify")
         }
         TextButton(onClick = onBack) { Text(if (ru) "Назад" else "Back") }
-        if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp))
+        if (status.isNotBlank()) Text(status, color = TextMuted, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
     }
 }
 @Composable private fun HomeScreen(ru: Boolean, onNavigate: (String) -> Unit, onLogout: () -> Unit) {
@@ -173,8 +280,53 @@ private fun FluGramApp() {
         NavigationBarItem(selected == "profile", { onNavigate("profile") }, icon = { AppLogo(Modifier.size(23.dp)) }, label = { Text(if (ru) "Профиль" else "Profile") })
     }
 }
-@Composable private fun SettingsScreen(ru: Boolean, language: String, onLanguage: (String) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Navy)) { TopBar(if (ru) "Настройки" else "Settings", onBack); Column(Modifier.padding(16.dp)) { Text(if (ru) "Язык приложения" else "App language", color = TextMain, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); listOf("Русский", "English").forEach { item -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Panel, RoundedCornerShape(14.dp)).clickable { onLanguage(item) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Text(if (item == "Русский") "🇷🇺  Русский" else "🇬🇧  English", color = TextMain, modifier = Modifier.weight(1f)); if (language == item) Icon(Icons.Default.Check, null, tint = Accent) } } } }
+@Composable private fun SettingsScreen(
+    ru: Boolean,
+    language: String,
+    onLanguage: (String) -> Unit,
+    phoneVisible: Boolean,
+    onPhoneVisibility: (Boolean) -> Unit,
+    status: String,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Navy)) {
+        TopBar(if (ru) "Настройки" else "Settings", onBack)
+        Column(Modifier.padding(16.dp)) {
+            Text(if (ru) "Конфиденциальность" else "Privacy", color = TextMain, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (ru) "Показывать мой номер" else "Show my phone number", color = TextMain, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (ru) "Выключено: номер скрыт от других пользователей" else "Off: your number is hidden from other users",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(checked = phoneVisible, onCheckedChange = onPhoneVisibility)
+            }
+            if (status.isNotBlank()) {
+                Text(status, color = TextMuted, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(if (ru) "Язык приложения" else "App language", color = TextMain, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            listOf("Русский", "English").forEach { item ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .background(Panel, RoundedCornerShape(14.dp))
+                        .clickable { onLanguage(item) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (item == "Русский") "🇷🇺  Русский" else "🇬🇧  English", color = TextMain, modifier = Modifier.weight(1f))
+                    if (language == item) Icon(Icons.Default.Check, null, tint = Accent)
+                }
+            }
+        }
+    }
 }
 @Composable private fun GiftsScreen(ru: Boolean, onBack: () -> Unit, onGift: (Gift) -> Unit) {
     var tab by remember { mutableStateOf(0) }
